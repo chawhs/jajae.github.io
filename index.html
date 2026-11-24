@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>자재 조회</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="자재 조회">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#1f3864">
+<style>
+  html,body{margin:0;height:100%;background:#f3f5f9;font-family:-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+  iframe{position:fixed;top:0;left:0;width:100%;height:100%;border:0;background:#f3f5f9}
+  #msg{display:none;padding:40px 20px;text-align:center;color:#1f2937;line-height:1.6}
+</style>
+</head>
+<body>
+<div id="msg"><b style="font-size:18px">자재 조회</b><br>주소가 올바르지 않아요.<br>앱의 <b>내 주소 복사</b>로 받은 주소로 열어 주세요.</div>
+<script>
+// 자재 조회 : Google Apps Script 앱을 감싸서 위 회색 알림 없이 열기 (ERP_APP_WRAP_20261124)
+//  주소 : 이 페이지?s=배포번호&k=내 번호 (앱 '내 주소 복사'가 알맞게 만들어 줌 · 고칠 것 없음)
+//  s · k 는 이 휴대폰에 기억 → 홈 화면 아이콘으로 열 때 주소가 빠져도 열림
+(function () {
+  var P = new URLSearchParams(location.search), S = P.get('s') || '', K = P.get('k') || '', Dm = P.get('d') || '';
+  try {
+    if (S) localStorage.setItem('jj_s', S); else S = localStorage.getItem('jj_s') || '';
+    if (K) localStorage.setItem('jj_k', K); else K = localStorage.getItem('jj_k') || '';
+    if (P.get('s')) { if (Dm) localStorage.setItem('jj_d', Dm); else localStorage.removeItem('jj_d'); } else Dm = localStorage.getItem('jj_d') || '';
+  } catch (e) {}
+  if (!/^[A-Za-z0-9_-]{10,200}$/.test(S)) { document.getElementById('msg').style.display = 'block'; return; }
+  var q = new URLSearchParams();
+  if (/^[0-9a-f]{32}$/.test(K)) q.set('k', K);
+  ['q', 'mic'].forEach(function (n) { var v = P.get(n); if (v) q.set(n, v); });
+  q.set('w', '1');
+  var base = /^[A-Za-z0-9.-]{3,100}$/.test(Dm) ? 'https://script.google.com/a/macros/' + Dm + '/s/' : 'https://script.google.com/macros/s/';
+  var f = document.createElement('iframe');
+  f.src = base + S + '/exec?' + q.toString();
+  f.title = '자재 조회';
+  f.setAttribute('allow', 'microphone; camera; geolocation; clipboard-read; clipboard-write; autoplay; fullscreen; web-share');
+  f.setAttribute('allowfullscreen', '');
+  document.body.appendChild(f);
+  // 시리 · 바로 듣기로 연 말(q · mic)은 한 번만 → 주소에서 지움 (새로고침 때 다시 묻지 않게)
+  if (P.get('q') || P.get('mic')) {
+    try { history.replaceState(null, '', location.pathname + '?s=' + encodeURIComponent(S) + (Dm ? '&d=' + encodeURIComponent(Dm) : '') + (K ? '&k=' + K : '')); } catch (e) {}
+  }
+})();
+</script>
+</body>
+</html>
