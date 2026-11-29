@@ -64,7 +64,7 @@
   function ok() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.firebase; }
   function later() { try { return Number(localStorage.getItem('jj_plater') || 0) > Date.now(); } catch (e) { return false; } }
   function send() { if (app && tok) app.postMessage({ jj: 'push', token: tok, ua: (ios() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'PC') }, '*'); }
-  window.addEventListener('message', function (e) { var d = e.data || {}; if (d.jj === 'hello') { app = e.source; send(); } if (d.jj === 'pushAsk') { app = e.source; show(true); } });
+  window.addEventListener('message', function (e) { var d = e.data || {}; if (d.jj === 'hello') { app = e.source; send(); if (window.bioCaps) bioCaps(e.source); } if (d.jj === 'pushAsk') { app = e.source; show(true); } });
   function getTok() {
     return navigator.serviceWorker.register('firebase-messaging-sw.js', { scope: './' }).then(function (reg) {
       if (!firebase.apps.length) firebase.initializeApp(CFG); var m = firebase.messaging();
@@ -100,6 +100,41 @@
     }).catch(function () {});
   }
   clr(); document.addEventListener('visibilitychange', clr);
+})();
+</script>
+<div id="bbox" style="display:none;position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);align-items:flex-end;justify-content:center">
+  <div style="background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));font-size:16px;line-height:1.5">
+    <div id="btxt" style="font-weight:700;white-space:pre-line;color:#111827"></div>
+    <button id="bok" style="width:100%;margin-top:14px;border:0;border-radius:12px;padding:14px;font-size:17px;font-weight:800;background:#0f766e;color:#fff">👆 Face ID · 지문으로 확인</button>
+    <button id="bno" style="width:100%;margin-top:8px;border:0;border-radius:12px;padding:12px;font-size:16px;background:#e5e7eb;color:#111827">취소</button>
+    <div id="berr" style="color:#b91c1c;font-size:13px;margin-top:6px"></div>
+  </div>
+</div>
+<script>
+// 👆 Face ID · 지문으로 출퇴근 확인 (ERP_BIO_20261129) : 휴대폰 잠금 인증(패스키)으로 본인이 누른 것인지 확인 · 서버로 보내는 것 없음
+(function () {
+  var src = null, nf = 0, box = document.getElementById('bbox');
+  function b64(b) { return btoa(String.fromCharCode.apply(null, new Uint8Array(b))); }
+  function unb(s) { var r = atob(s), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+  function rnd(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+  function can() { return window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable ? PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; }) : Promise.resolve(false); }
+  window.bioCaps = function (w) { can().then(function (ok) { try { w.postMessage({ jj: 'caps', bio: !!ok }, '*'); } catch (e) {} }); };
+  function reply(o) { box.style.display = 'none'; if (src) try { src.postMessage(Object.assign({ jj: 'bioR' }, o), '*'); } catch (e) {} src = null; }
+  function verify() {
+    var id = ''; try { id = localStorage.getItem('jj_bio') || ''; } catch (e) {}
+    if (!id) return navigator.credentials.create({ publicKey: { rp: { name: '자재 조회' }, user: { id: rnd(16), name: '자재 조회 출퇴근', displayName: '자재 조회 출퇴근' }, challenge: rnd(32),
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' }, timeout: 60000 } })
+      .then(function (c) { try { localStorage.setItem('jj_bio', b64(c.rawId)); } catch (e) {} return true; });
+    return navigator.credentials.get({ publicKey: { challenge: rnd(32), allowCredentials: [{ type: 'public-key', id: unb(id) }], userVerification: 'required', timeout: 60000 } }).then(function () { return true; });
+  }
+  document.getElementById('bok').onclick = function () { document.getElementById('berr').textContent = '';
+    verify().then(function () { reply({ ok: true }); }).catch(function (e) { var n = e && e.name;
+      if (n === 'NotAllowedError') { nf++; if (nf >= 2) { try { localStorage.removeItem('jj_bio'); } catch (x) {} nf = 0; } document.getElementById('berr').textContent = '취소됐거나 인증을 못 했어요 · 다시 눌러 주세요'; return; }
+      if (n === 'InvalidStateError' || n === 'NotFoundError') { try { localStorage.removeItem('jj_bio'); } catch (x) {} }
+      reply({ ok: false, err: (e && (e.message || n)) || '알 수 없음' }); }); };
+  document.getElementById('bno').onclick = function () { reply({ ok: false, cancel: true }); };
+  window.addEventListener('message', function (e) { var d = e.data || {}; if (d.jj !== 'bio') return; src = e.source;
+    document.getElementById('btxt').textContent = String(d.msg || '확인할까요?'); document.getElementById('berr').textContent = ''; box.style.display = 'flex'; });
 })();
 </script>
 </body>
