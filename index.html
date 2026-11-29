@@ -49,5 +49,58 @@
   }
 })();
 </script>
+<div id="pbar" style="display:none;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9;background:#1f3864;color:#fff;border-radius:14px;padding:12px 14px;font-size:15px;line-height:1.45;box-shadow:0 6px 20px rgba(0,0,0,.25)">
+  <div id="ptxt">🔔 숙직 · 출퇴근 · 업무 알림을 받으려면 알림을 켜 주세요</div>
+  <div style="display:flex;gap:8px;margin-top:8px"><button id="pon" style="flex:2;border:0;border-radius:10px;padding:10px;font-size:16px;font-weight:700;background:#fbbf24;color:#1f2937">알림 켜기</button><button id="poff" style="flex:1;border:0;border-radius:10px;padding:10px;font-size:15px;background:rgba(255,255,255,.2);color:#fff">나중에</button></div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
+<script>
+// 푸시 알림 (ERP_PUSH_20261129) : 이 페이지(맨 바깥)에서 알림 허락 · 기기 번호(토큰)를 받아 안쪽 앱에 넘김 → 앱이 서버에 내 이름으로 등록
+(function () {
+  var CFG = {apiKey:"AIzaSyB6uDgF0__V5tlB77xhCwSIimH33h7UYBE",authDomain:"jajae-alarm.firebaseapp.com",projectId:"jajae-alarm",storageBucket:"jajae-alarm.firebasestorage.app",messagingSenderId:"1068704481332",appId:"1:1068704481332:web:3bb58126fe53416efc0a61"}, VAPID = 'BNFH3_Mr3IgocqXWnpUrcgtlCDdeY7yJkXQlUbZarRIKVgo-c9vKnHl0YHmAn2dJnZHWJLmViRWUvjuf2mOFiDg', app = null, tok = '', bar = document.getElementById('pbar'), txt = document.getElementById('ptxt');
+  function ios() { return /iPhone|iPad|iPod/.test(navigator.userAgent); }
+  function standalone() { return window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches); }
+  function ok() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.firebase; }
+  function later() { try { return Number(localStorage.getItem('jj_plater') || 0) > Date.now(); } catch (e) { return false; } }
+  function send() { if (app && tok) app.postMessage({ jj: 'push', token: tok, ua: (ios() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'PC') }, '*'); }
+  window.addEventListener('message', function (e) { var d = e.data || {}; if (d.jj === 'hello') { app = e.source; send(); } if (d.jj === 'pushAsk') { app = e.source; show(true); } });
+  function getTok() {
+    return navigator.serviceWorker.register('firebase-messaging-sw.js', { scope: './' }).then(function (reg) {
+      if (!firebase.apps.length) firebase.initializeApp(CFG); var m = firebase.messaging();
+      if (!window._jjOnMsg) window._jjOnMsg = 1, m.onMessage(function (p) { var n = (p && (p.notification || p.data)) || {}; try { new Notification(n.title || '자재 조회', { body: n.body || '', icon: 'icon-192.png' }); } catch (e) { txt.textContent = '🔔 ' + (n.title || '') + ' · ' + (n.body || ''); bar.style.display = 'block'; } });
+      return m.getToken({ vapidKey: VAPID, serviceWorkerRegistration: reg });
+    }).then(function (t) { tok = t || ''; send(); return tok; });
+  }
+  function show(force) {
+    if (!ok()) { if (force && ios() && !standalone()) { txt.innerHTML = '🔔 아이폰은 <b>공유(□↑) → 홈 화면에 추가</b> 한 뒤, 홈 화면 아이콘으로 열어야 알림을 켤 수 있어요'; document.getElementById('pon').style.display = 'none'; bar.style.display = 'block'; } return; }
+    if (Notification.permission === 'granted') { getTok().catch(function () {}); return; }
+    if (Notification.permission === 'denied') { if (force) { txt.textContent = '🔔 알림이 꺼져 있어요. 휴대폰 설정 → 알림에서 이 앱(또는 브라우저)의 알림을 켜 주세요'; document.getElementById('pon').style.display = 'none'; bar.style.display = 'block'; } return; }
+    if (force || !later()) bar.style.display = 'block';
+  }
+  document.getElementById('pon').onclick = function () {
+    Notification.requestPermission().then(function (p) {
+      if (p !== 'granted') { txt.textContent = '🔔 알림을 허용하지 않았어요. 나중에 앱 관리 · 설정에서 다시 켤 수 있어요'; return; }
+      txt.textContent = '🔔 알림 등록 중…';
+      getTok().then(function (t) { txt.textContent = t ? '✅ 알림을 켰어요' : '알림 등록 실패 (잠시 뒤 다시)'; setTimeout(function () { bar.style.display = 'none'; }, 1800); })
+        .catch(function (e) { txt.textContent = '알림 등록 실패 : ' + (e && e.message || e); });
+    });
+  };
+  document.getElementById('poff').onclick = function () { bar.style.display = 'none'; try { localStorage.setItem('jj_plater', String(Date.now() + 3 * 864e5)); } catch (e) {} };
+  setTimeout(function () { show(false); }, 4000);
+  // 앱을 열면 아이콘 숫자 · 쌓인 알림 지우기 (ERP_BADGE_20261129)
+  function clr() {
+    if (document.visibilityState !== 'visible') return;
+    try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(function () {}); } catch (e) {}
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.getRegistration('./').then(function (r) {
+      if (!r) return;
+      var w = r.active || r.waiting || r.installing; if (w) w.postMessage({ jj: 'badge0' });
+      if (r.getNotifications) r.getNotifications().then(function (L) { L.forEach(function (n) { n.close(); }); });
+    }).catch(function () {});
+  }
+  clr(); document.addEventListener('visibilitychange', clr);
+})();
+</script>
 </body>
 </html>
