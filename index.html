@@ -34,7 +34,7 @@
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(S)) { document.getElementById('msg').style.display = 'block'; return; }
   var q = new URLSearchParams();
   if (/^[0-9a-f]{32}$/.test(K)) q.set('k', K);
-  ['q', 'mic'].forEach(function (n) { var v = P.get(n); if (v) q.set(n, v); });
+  ['q', 'mic', 'att'].forEach(function (n) { var v = P.get(n); if (v) q.set(n, v); });
   q.set('w', '1');
   var base = /^[A-Za-z0-9.-]{3,100}$/.test(Dm) ? 'https://script.google.com/a/macros/' + Dm + '/s/' : 'https://script.google.com/macros/s/';
   var f = document.createElement('iframe');
@@ -44,7 +44,7 @@
   f.setAttribute('allowfullscreen', '');
   document.body.appendChild(f);
   // 시리 · 바로 듣기로 연 말(q · mic)은 한 번만 → 주소에서 지움 (새로고침 때 다시 묻지 않게)
-  if (P.get('q') || P.get('mic')) {
+  if (P.get('q') || P.get('mic') || P.get('att')) {
     try { history.replaceState(null, '', location.pathname + '?s=' + encodeURIComponent(S) + (Dm ? '&d=' + encodeURIComponent(Dm) : '') + (K ? '&k=' + K : '')); } catch (e) {}
   }
 })();
