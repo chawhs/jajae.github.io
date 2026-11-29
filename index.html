@@ -36,6 +36,8 @@
   if (/^[0-9a-f]{32}$/.test(K)) q.set('k', K);
   ['q', 'mic', 'att', 'c'].forEach(function (n) { var v = P.get(n); if (v) q.set(n, v); });
   q.set('w', '1');
+  // 이 휴대폰 번호 : 바깥(홈 화면 앱) 저장소는 앱을 껐다 켜도 남아서 안쪽 앱에 넘겨 줌 (ERP_DEV_KEEP_20261129)
+  try { var DV = localStorage.getItem('jj_dv') || ''; if (!/^[0-9a-f]{24}$/.test(DV)) { var a = new Uint8Array(12); crypto.getRandomValues(a); DV = Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); localStorage.setItem('jj_dv', DV); } q.set('dv', DV); } catch (e) {}
   var base = /^[A-Za-z0-9.-]{3,100}$/.test(Dm) ? 'https://script.google.com/a/macros/' + Dm + '/s/' : 'https://script.google.com/macros/s/';
   var f = document.createElement('iframe');
   f.src = base + S + '/exec?' + q.toString();
