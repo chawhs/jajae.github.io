@@ -31,6 +31,7 @@
     if (K) localStorage.setItem('jj_k', K); else K = localStorage.getItem('jj_k') || '';
     if (P.get('s')) { if (Dm) localStorage.setItem('jj_d', Dm); else localStorage.removeItem('jj_d'); } else Dm = localStorage.getItem('jj_d') || '';
   } catch (e) {}
+  window.JJ_S = S; window.JJ_D = Dm;   // 안쪽 앱이 주소(자동 출근 · 내 전용 주소)를 이 배포 번호로 만들게 (ERP_AUTO_URL_FIX_20261130)
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(S)) { document.getElementById('msg').style.display = 'block'; return; }
   var q = new URLSearchParams();
   if (/^[0-9a-f]{32}$/.test(K)) q.set('k', K);
@@ -135,7 +136,7 @@
   function unb(s) { var r = atob(s), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
   function rnd(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
   function can() { return window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable ? PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; }) : Promise.resolve(false); }
-  window.bioCaps = function (w) { can().then(function (ok) { try { w.postMessage({ jj: 'caps', bio: !!ok }, '*'); } catch (e) {} }); };
+  window.bioCaps = function (w) { can().then(function (ok) { try { w.postMessage({ jj: 'caps', bio: !!ok, s: window.JJ_S || '', d: window.JJ_D || '' }, '*'); } catch (e) {} }); };
   function reply(o) { box.style.display = 'none'; if (src) try { src.postMessage(Object.assign({ jj: 'bioR' }, o), '*'); } catch (e) {} src = null; }
   function verify() {
     var id = ''; try { id = localStorage.getItem('jj_bio') || ''; } catch (e) {}
