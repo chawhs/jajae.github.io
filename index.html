@@ -104,6 +104,21 @@
   clr(); document.addEventListener('visibilitychange', clr);
 })();
 </script>
+<script>
+// 안쪽 앱 저장 되살리기 (ERP_LS_BRIDGE_20261130) : 아이폰 홈 화면 앱이 안쪽 저장소를 지워도 여기(IndexedDB)에 남겨 두었다가 열 때 돌려줌
+(function () {
+  var DB = null;
+  function idb() { return new Promise(function (ok) { if (DB) return ok(DB); try { var r = indexedDB.open('jjls', 1); r.onupgradeneeded = function () { r.result.createObjectStore('kv'); }; r.onsuccess = function () { DB = r.result; ok(DB); }; r.onerror = function () { ok(null); }; } catch (e) { ok(null); } }); }
+  window.addEventListener('message', function (e) { var d = e.data || {}, src = e.source;
+    if (d.jj === 'lsAll') { idb().then(function (db) { if (!db) { try { src.postMessage({ jj: 'lsAll', m: {} }, '*'); } catch (x) {} return; }
+      var m = {}, st = db.transaction('kv', 'readonly').objectStore('kv'), c = st.openCursor();
+      c.onsuccess = function () { var cu = c.result; if (cu) { m[cu.key] = cu.value; cu.continue(); } else { try { src.postMessage({ jj: 'lsAll', m: m }, '*'); } catch (x) {} } };
+      c.onerror = function () { try { src.postMessage({ jj: 'lsAll', m: {} }, '*'); } catch (x) {} }; }); }
+    else if (d.jj === 'lsSet' && typeof d.k === 'string') { idb().then(function (db) { if (db) try { db.transaction('kv', 'readwrite').objectStore('kv').put(String(d.v), d.k); } catch (x) {} }); }
+    else if (d.jj === 'lsDel' && typeof d.k === 'string') { idb().then(function (db) { if (db) try { db.transaction('kv', 'readwrite').objectStore('kv').delete(d.k); } catch (x) {} }); }
+  });
+})();
+</script>
 <div id="bbox" style="display:none;position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);align-items:flex-end;justify-content:center">
   <div style="background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));font-size:16px;line-height:1.5">
     <div id="btxt" style="font-weight:700;white-space:pre-line;color:#111827"></div>
