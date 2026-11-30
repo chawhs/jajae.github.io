@@ -46,6 +46,20 @@
   f.setAttribute('allow', 'microphone; camera; geolocation; clipboard-read; clipboard-write; autoplay; fullscreen; web-share');
   f.setAttribute('allowfullscreen', '');
   document.body.appendChild(f);
+  // 15초 안에 안쪽 앱 소식이 없으면 도움말 (구글 계정 여러 개 로그인 → "현재 파일을 열 수 없습니다" 등 · ERP_WRAP_STUCK_20261130)
+  (function () {
+    var alive = false, hb = document.createElement('div');
+    hb.style.cssText = 'display:none;position:fixed;left:0;right:0;bottom:0;z-index:9;background:#fff;border-top:3px solid #f59e0b;padding:16px 16px calc(16px + env(safe-area-inset-bottom));font-size:15px;line-height:1.6;color:#1f2937;box-shadow:0 -6px 20px rgba(0,0,0,.2)';
+    hb.innerHTML = '<b style="font-size:17px">😥 앱이 열리지 않나요?</b><br>위에 <b>“현재 파일을 열 수 없습니다”</b>가 보이면 이 브라우저에 <b>구글 계정이 여러 개 로그인</b>돼 있어서예요.' +
+      '<ol style="margin:6px 0 0 18px;padding:0"><li><b>홈 화면 앱 아이콘</b>으로 열기 (가장 쉬움)</li><li>사파리 탭 버튼 → <b>개인정보 보호</b> 탭에서 이 주소 열기</li><li>사파리에서 구글(지메일 등) 계정을 <b>하나만 남기고 로그아웃</b></li></ol>' +
+      (P.get('att') ? '<div style="margin-top:6px;padding:8px;background:#fef3c7;border-radius:8px">📶 자동 출근 단축어라면 앱 <b>⚙ → 📶 → 자동 출근 주소 받기</b>로 <b>화면 없이 방식</b> 주소를 받아 바꾸면 이 문제가 없어요.</div>' : '') +
+      '<div style="display:flex;gap:8px;margin-top:10px"><button id="stuckRe" style="flex:1;padding:12px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:16px">↻ 다시 시도</button><button id="stuckX" style="flex:1;padding:12px;border:0;border-radius:10px;background:#e5e7eb;font-size:16px">닫기</button></div>';
+    document.body.appendChild(hb);
+    document.getElementById('stuckRe').onclick = function () { location.reload(); };
+    document.getElementById('stuckX').onclick = function () { hb.style.display = 'none'; };
+    window.addEventListener('message', function (e) { var d = e.data || {}; if (d && d.jj) { alive = true; hb.style.display = 'none'; } });
+    setTimeout(function () { if (!alive) hb.style.display = 'block'; }, 15000);
+  })();
   // 시리 · 바로 듣기로 연 말(q · mic)은 한 번만 → 주소에서 지움 (새로고침 때 다시 묻지 않게)
   if (P.get('q') || P.get('mic') || P.get('att')) {
     try { history.replaceState(null, '', location.pathname + '?s=' + encodeURIComponent(S) + (Dm ? '&d=' + encodeURIComponent(Dm) : '') + (K ? '&k=' + K : '')); } catch (e) {}
