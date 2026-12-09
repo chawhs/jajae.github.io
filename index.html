@@ -41,12 +41,52 @@
   // 이 휴대폰 번호 : 바깥(홈 화면 앱) 저장소는 앱을 껐다 켜도 남아서 안쪽 앱에 넘겨 줌 (ERP_DEV_KEEP_20261129)
   try { var DV = localStorage.getItem('jj_dv') || ''; if (!/^[0-9a-f]{24}$/.test(DV)) { var a = new Uint8Array(12); crypto.getRandomValues(a); DV = Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); localStorage.setItem('jj_dv', DV); } q.set('dv', DV); } catch (e) {}
   var base = /^[A-Za-z0-9.-]{3,100}$/.test(Dm) ? 'https://script.google.com/a/macros/' + Dm + '/s/' : 'https://script.google.com/macros/s/';
+  var EXEC = base + S + '/exec';
   var f = document.createElement('iframe');
-  f.src = base + S + '/exec?' + q.toString();
   f.title = '자재 조회';
   f.setAttribute('allow', 'microphone; camera; geolocation; clipboard-read; clipboard-write; autoplay; fullscreen; web-share');
   f.setAttribute('allowfullscreen', '');
-  document.body.appendChild(f);
+  // ── 빠른 열기 (ERP_FAST_OPEN_20261209) ───────────────────────────────
+  //  앱 화면을 이 휴대폰(IndexedDB)에 저장해 두고 바로 엶 · 서버에는 '일'만 보냄 (POST …/exec) · 처음 한 번 · 안 될 때는 예전 방식(구글 화면) 그대로
+  //  새 버전 : 열 때마다 뒤에서 확인해 저장 → 다음에 열 때 · 안쪽 앱이 새 버전을 알아채면 받아서 바로 새로 고침
+  var ADB = null;
+  function adb() { return new Promise(function (ok) { if (ADB) return ok(ADB); try { var r = indexedDB.open('jjapp', 1); r.onupgradeneeded = function () { r.result.createObjectStore('kv'); }; r.onsuccess = function () { ADB = r.result; ok(ADB); }; r.onerror = function () { ok(null); }; } catch (e) { ok(null); } }); }
+  function aget(k) { return adb().then(function (db) { return new Promise(function (ok) { if (!db) return ok(null); try { var g = db.transaction('kv', 'readonly').objectStore('kv').get(k); g.onsuccess = function () { ok(g.result || null); }; g.onerror = function () { ok(null); }; } catch (e) { ok(null); } }); }); }
+  function aput(k, v) { return adb().then(function (db) { return new Promise(function (ok) { if (!db) return ok(); try { var t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = function () { ok(); }; t.onerror = function () { ok(); }; } catch (e) { ok(); } }); }); }
+  function fastOff() { try { return localStorage.getItem('jj_fastoff') === '1'; } catch (e) { return false; } }
+  function pull(v) {   // 서버에서 화면 파일 받기 (바뀌었을 때만)
+    return fetch(EXEC + '?src=1&v=' + encodeURIComponent(v || ''), { credentials: 'omit', redirect: 'follow' }).then(function (r) { return r.text(); }).then(function (t) {
+      var j = null; try { j = JSON.parse(t); } catch (e) { return null; }
+      if (!j || !j.ok) return null; if (j.same) return 'same';
+      if (j.html && j.v) return aput('app', { v: j.v, html: j.html, at: Date.now(), s: S }).then(function () { return 'new'; });
+      return null; }).catch(function () { return null; });
+  }
+  function shim() {   // 안쪽 앱의 google.script.run · history 를 이 틀에서 흉내 (안쪽 코드는 그대로)
+    return '<script>(function(){var EX=' + JSON.stringify(EXEC) + ';' +
+      'function R(s,f){return{withSuccessHandler:function(x){return R(x,f)},withFailureHandler:function(x){return R(s,x)},api:function(){var a=[].slice.call(arguments);' +
+      'fetch(EX,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({a:a}),credentials:"omit",redirect:"follow"}).then(function(r){return r.text()}).then(function(t){if(/^\\s*</.test(t)){try{top.postMessage({jj:"fastOff"},"*")}catch(e){}throw new Error("NetworkError: 서버 연결 방식 오류")}var j=JSON.parse(t);if(j&&j.__err)throw new Error(j.__err);s&&s(j.r)})' +
+      '.catch(function(e){var m=String(e&&e.message||e);if(/Failed to fetch|Load failed|NetworkError|network/i.test(m)&&!/^NetworkError/.test(m))e=new Error("NetworkError: 연결 "+m);f&&f(e)})}}}' +
+      'var H={push:function(s){try{top.history.pushState({jjh:s||1},"")}catch(e){}},replace:function(s){try{top.history.replaceState({jjh:s||1},"")}catch(e){}},setChangeHandler:function(fn){try{top.addEventListener("popstate",function(e){fn({state:e.state&&e.state.jjh})})}catch(e){}}};' +
+      'window.google={script:{run:R(null,null),history:H,url:{getLocation:function(cb){cb({parameter:{},hash:""})}}}};window.JJ_FAST=1})()<\/script>';
+  }
+  function fill(html) {   // 서버 doGet 이 하던 값 넣기
+    var aq = String(P.get('q') || '').replace(/[<>"'\\`\r\n\u2028\u2029&]/g, ' ').substring(0, 200), V = { aq: aq, mic: P.get('mic') === '1' ? '1' : '', w: '1', k: /^[0-9a-f]{32}$/.test(K) ? K : '', att: '', c: String(OC || '').replace(/[^0-9a-f]/gi, '').substring(0, 40), dv: q.get('dv') || '' };
+    Object.keys(V).forEach(function (n) { html = html.split('<' + '?= ' + n + ' ?>').join(V[n]); });
+    var i = html.indexOf('<script'); return i > 0 ? html.substring(0, i) + shim() + html.substring(i) : shim() + html;
+  }
+  function classic() { f.src = EXEC + '?' + q.toString(); document.body.appendChild(f); }
+  window.JJ_FASTMODE = false;
+  window.addEventListener('message', function (e) { var d = e.data || {};
+    if (d.jj === 'fastOff') { try { localStorage.setItem('jj_fastoff', '1'); } catch (x) {} location.reload(); }   // 서버가 빠른 열기를 못 받으면 예전 방식으로
+    if (d.jj === 'reload' && window.JJ_FASTMODE) { aget('app').then(function (a) { return pull(a && a.v); }).then(function () { location.reload(); }); }   // 새 버전 : 받아서 새로 고침
+  });
+  if (P.get('att') || P.get('fast') === '0' || fastOff()) { classic(); if (P.get('fast') === '1') try { localStorage.removeItem('jj_fastoff'); } catch (e) {} }
+  else aget('app').then(function (a) {
+    if (a && a.html && a.s === S) { window.JJ_FASTMODE = true; f.srcdoc = fill(a.html); document.body.appendChild(f); setTimeout(function () { pull(a.v); }, 6000); }   // 저장된 화면으로 바로 · 6초 뒤 새 버전 확인
+    else { classic(); setTimeout(function () { pull(''); }, 8000); }   // 처음 : 예전 방식으로 열고 뒤에서 화면 저장 → 다음부터 빠르게
+  });
+  // 바깥 틀 · 아이콘을 휴대폰에 저장 (인터넷 없이도 열림 · 알림 일꾼과 같은 파일)
+  try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('firebase-messaging-sw.js', { scope: './' }).catch(function () {}); } catch (e) {}
   // 15초 안에 안쪽 앱 소식이 없으면 도움말 (구글 계정 여러 개 로그인 → "현재 파일을 열 수 없습니다" 등 · ERP_WRAP_STUCK_20261130)
   (function () {
     var alive = false, hb = document.createElement('div');
@@ -82,13 +122,27 @@
   function ok() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.firebase; }
   function later() { try { return Number(localStorage.getItem('jj_plater') || 0) > Date.now(); } catch (e) { return false; } }
   function send() { if (app && tok) app.postMessage({ jj: 'push', token: tok, ua: (ios() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'PC') }, '*'); }
+  window.addEventListener('message', function (e) { var d = e.data || {}; if (d.jj === 'tok' && /^[0-9a-f]{32}$/.test(d.k || '')) {   // 안쪽 앱이 알려 준 내 번호 → 저장 + 주소에 붙임 (홈 화면에 추가하면 이 주소로 열림 · ERP_TOK_CARRY_20261204)
+      try { localStorage.setItem('jj_k', d.k); var U = new URL(location.href); if (U.searchParams.get('k') !== d.k) { U.searchParams.set('k', d.k); U.searchParams.delete('oc'); U.searchParams.delete('c'); history.replaceState(null, '', U.toString()); } } catch (x) {} } });
+  window.addEventListener('message', function (e) { var d = e.data || {}; if (d.jj === 'reload') { try { location.reload(); } catch (x) {} } });   // 새 버전 배포 → 안쪽 앱이 알려 주면 새로 고침 (ERP_APP_AUTO_UPDATE_20261206)
   window.addEventListener('message', function (e) { var d = e.data || {}; if (d.jj === 'hello') { app = e.source; send(); if (window.bioCaps) bioCaps(e.source); } if (d.jj === 'pushAsk') { app = e.source; show(true); } });
-  function getTok() {
-    return navigator.serviceWorker.register('firebase-messaging-sw.js', { scope: './' }).then(function (reg) {
+  function waitActive(reg) {
+    return new Promise(function (res) {
+      if (reg.active) return res(reg);
+      var w = reg.installing || reg.waiting, done = false, fin = function () { if (!done) { done = true; res(reg); } };
+      if (w) w.addEventListener('statechange', function () { if (w.state === 'activated') fin(); });
+      navigator.serviceWorker.ready.then(fin); setTimeout(fin, 12000);
+    });
+  }
+  function getTok(again) {
+    return navigator.serviceWorker.register('firebase-messaging-sw.js', { scope: './' }).then(waitActive).then(function (reg) {   // 처음 설치 땐 알림 일꾼이 켜질 때까지 기다림 (갤럭시 'no active Service Worker' · ERP_SW_WAIT_20261204)
       if (!firebase.apps.length) firebase.initializeApp(CFG); var m = firebase.messaging();
       if (!window._jjOnMsg) window._jjOnMsg = 1, m.onMessage(function (p) { var n = (p && (p.notification || p.data)) || {}; try { new Notification(n.title || '자재 조회', { body: n.body || '', icon: 'icon-192.png' }); } catch (e) { txt.textContent = '🔔 ' + (n.title || '') + ' · ' + (n.body || ''); bar.style.display = 'block'; } });
       return m.getToken({ vapidKey: VAPID, serviceWorkerRegistration: reg });
-    }).then(function (t) { tok = t || ''; send(); return tok; });
+    }).then(function (t) { tok = t || ''; send(); return tok; }, function (e) {
+      if (!again && /active Service Worker|no active/i.test(String(e && e.message || e))) return new Promise(function (r) { setTimeout(r, 2500); }).then(function () { return getTok(true); });   // 한 번 더
+      throw e;
+    });
   }
   function show(force) {
     if (!ok()) { if (force && ios() && !standalone()) { txt.innerHTML = '🔔 아이폰은 <b>공유(□↑) → 홈 화면에 추가</b> 한 뒤, 홈 화면 아이콘으로 열어야 알림을 켤 수 있어요'; document.getElementById('pon').style.display = 'none'; bar.style.display = 'block'; } return; }
@@ -168,6 +222,32 @@
   document.getElementById('bno').onclick = function () { reply({ ok: false, cancel: true }); };
   window.addEventListener('message', function (e) { var d = e.data || {}; if (d.jj !== 'bio') return; src = e.source;
     document.getElementById('btxt').textContent = String(d.msg || '확인할까요?'); document.getElementById('berr').textContent = ''; box.style.display = 'flex'; });
+})();
+</script>
+<script>
+// 앱 설치 안내 · 카톡 안 브라우저면 바깥 브라우저로 (ERP_INSTALL_GUIDE_20261204)
+//  카톡으로 받은 주소 → 사파리 · 크롬으로 저절로 넘김 → 홈 화면 앱 설치 안내 (안드로이드 크롬은 [앱 설치] 한 번)
+(function () {
+  var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua), sa = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  if (/KAKAOTALK/i.test(ua)) { try { if (!sessionStorage.getItem('jj_kk')) { sessionStorage.setItem('jj_kk', '1'); location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); } } catch (e) {} }
+  if (sa) return;
+  var later = 0; try { later = +localStorage.getItem('jj_ilater') || 0; } catch (e) {}
+  var box = document.createElement('div'), ev = null;
+  box.style.cssText = 'display:none;position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:30;background:#1f3864;color:#fff;border-radius:14px;padding:14px;font-size:15px;line-height:1.55;box-shadow:0 8px 24px rgba(0,0,0,.35);word-break:keep-all';
+  document.body.appendChild(box);
+  function draw() {
+    if (Date.now() < later) return;
+    var how = ev ? '한 번 누르면 홈 화면에 <b>자재 조회</b> 앱이 생겨요. 다음부터는 앱 아이콘으로 여세요.'
+      : ios ? (/CriOS|FxiOS|KAKAOTALK|NAVER|Line/i.test(ua) ? '<b>사파리</b>로 이 주소를 연 뒤 → 아래 <b>공유(□↑)</b> → <b>홈 화면에 추가</b>' : '아래 가운데 <b>공유(□↑)</b> → 아래로 내려 <b>홈 화면에 추가</b> → <b>추가</b>')
+      : '오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b> (또는 <b>앱 설치</b>)';
+    box.innerHTML = '<b style="font-size:16px">📲 앱으로 설치해 주세요</b><br>' + how + '<div style="display:flex;gap:8px;margin-top:10px">' + (ev ? '<button id="jjI" style="flex:2;padding:12px;border:0;border-radius:10px;background:#facc15;color:#111;font-size:16px;font-weight:800">앱 설치</button>' : '') + '<button id="jjL" style="flex:1;padding:12px;border:0;border-radius:10px;background:#334a7d;color:#fff;font-size:15px">나중에</button></div>';
+    box.style.display = 'block';
+    var i = document.getElementById('jjI'); if (i) i.onclick = function () { ev.prompt(); ev.userChoice.then(function () { box.style.display = 'none'; ev = null; }); };
+    document.getElementById('jjL').onclick = function () { box.style.display = 'none'; later = Date.now() + 864e5; try { localStorage.setItem('jj_ilater', String(later)); } catch (e) {} };
+  }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ev = e; draw(); });
+  window.addEventListener('appinstalled', function () { box.style.display = 'none'; });
+  setTimeout(function () { if (box.style.display !== 'block') draw(); }, 5000);
 })();
 </script>
 </body>
