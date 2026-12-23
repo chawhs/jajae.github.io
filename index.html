@@ -42,12 +42,30 @@
 //  주소 : 이 페이지?s=배포번호&k=내 번호 (앱 '내 주소 복사'가 알맞게 만들어 줌 · 고칠 것 없음)
 //  s · k 는 이 휴대폰에 기억 → 홈 화면 아이콘으로 열 때 주소가 빠져도 열림
 (function () {
+  // 주소가 바뀌어도 저절로 따라가기 (ERP_ADDR_FOLLOW_20261223) : 서버 주소(배포번호)가 새로 생기면 아래 표에 한 줄만 추가 → 예전 주소로 연 휴대폰 · 아이콘 · 시리 바로가기가 저절로 새 주소로
+  //  표는 암호로 적혀 있음 (예전 주소를 아는 휴대폰만 풀 수 있음 · 이 파일은 누구나 볼 수 있어서 주소를 그대로 적지 않음)
+  var AM = {
+    'f2caa5607eb6a5584b648fd0': '14071ab49242ae76b25ea410951eeec1ac4d26a7ce709e104c403a7c1329c48935af8a7d5f10a6ae31425cd1fdb14f40a1505506b6c47e4104bbc19f6e2e181ba72f384c73a0edefdc6325a2f42685012236ff610cb5696a985ee30b36df641af4ac8f'
+  };
+  var HREF0 = location.href, SM = {};
+  try { SM = JSON.parse(localStorage.getItem('jj_sm') || '{}') || {}; } catch (e) {}
+  function amGo(s) { for (var i = 0; i < 9 && Object.prototype.hasOwnProperty.call(SM, s); i++) s = SM[s]; return s; }
+  function amChk(s) {   // 이 주소가 표에 있으면 새 주소를 풀어 기억하고 다시 엶 (휴대폰마다 바뀔 때 한 번만)
+    try { var C = window.crypto.subtle, en = new TextEncoder(), hx = function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); };
+      C.digest('SHA-256', en.encode('jj-addr-id|' + s)).then(function (h) { var t = AM[hx(h).substring(0, 24)]; if (!t) return;
+        var u = new Uint8Array(t.match(/../g).map(function (x) { return parseInt(x, 16); }));
+        return C.digest('SHA-256', en.encode('jj-addr-key|' + s)).then(function (k) { return C.importKey('raw', k, 'AES-GCM', false, ['decrypt']); }).then(function (k) { return C.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, k, u.slice(12)); }).then(function (b) {
+          var n = new TextDecoder().decode(b); if (!/^[A-Za-z0-9_-]{10,200}$/.test(n) || amGo(n) === s) return;
+          SM[s] = n; localStorage.setItem('jj_sm', JSON.stringify(SM)); if ((JSON.parse(localStorage.getItem('jj_sm') || '{}'))[s] !== n) return;
+          location.replace(HREF0); }); }).catch(function () {}); } catch (e) {} }
   var P = new URLSearchParams(location.search), S = P.get('s') || '', K = P.get('k') || '', Dm = P.get('d') || '';
   try {
     if (S) localStorage.setItem('jj_s', S); else S = localStorage.getItem('jj_s') || '';
     if (K) localStorage.setItem('jj_k', K); else K = localStorage.getItem('jj_k') || '';
     if (P.get('s')) { if (Dm) localStorage.setItem('jj_d', Dm); else localStorage.removeItem('jj_d'); } else Dm = localStorage.getItem('jj_d') || '';
   } catch (e) {}
+  if (S && amGo(S) !== S) { S = amGo(S); try { localStorage.setItem('jj_s', S); } catch (e) {} }
+  if (S) amChk(S);
   window.JJ_S = S; window.JJ_D = Dm;   // 안쪽 앱이 주소(자동 출근 · 내 전용 주소)를 이 배포 번호로 만들게 (ERP_AUTO_URL_FIX_20261130)
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(S)) { document.getElementById('msg').style.display = 'block'; return; }
   var q = new URLSearchParams();
@@ -111,6 +129,7 @@
   if (P.get('att') || !fastOn() || fastOff()) { classic(); if (fastOn() && !P.get('att')) setTimeout(function () { aget('app').then(function (a) { pull(a && a.v); }); }, 2500); }   // 처음 열 때 화면을 바로 받아 둠 (2.5초 뒤 · 다음 열기부터 빠르게)
   else aget('app').then(function (a) {
     var cls = false; try { cls = sessionStorage.getItem('jj_classic') === '1'; sessionStorage.removeItem('jj_classic'); } catch (x) {}
+    if (a && a.s !== S && amGo(a.s) === S) a.s = S;   // 주소만 바뀐 것 → 저장된 화면 그대로 바로 엶
     if (!(a && a.html && a.s === S)) why('아직 화면 저장 전 (2~3초 뒤 저장 · 다음에 열 때)'); else if (!/^[0-9a-f]{32}$/.test(fastK())) why('이 휴대폰 번호를 아직 모름 (예전 방식으로 한 번 연 뒤)');
     if (a && a.html && a.s === S && /^[0-9a-f]{32}$/.test(fastK()) && !cls) { /* 내 번호(K)를 아는 휴대폰만 빠르게 · 모르면 예전 방식으로 열어 번호를 받아 둠 */ window.JJ_FASTMODE = true; f.srcdoc = fill(a.html); document.body.appendChild(f); var T0 = Date.now(); setTimeout(function () { pull(a.v).then(function (r) { if (r === 'new' && Date.now() - T0 < 20000 && !document.hidden) location.reload(); }); }, 1200); }   // 열자마자 새 버전 확인 · 20초 안에 받으면 바로 바꿈   // 저장된 화면으로 바로 · 6초 뒤 새 버전 확인
     else { classic(); setTimeout(function () { pull(''); }, 2500); }   // 처음 : 예전 방식으로 열고 2.5초 뒤 화면 저장 → 다음부터 빠르게
@@ -267,7 +286,7 @@
   if (sa) { try { localStorage.setItem('jj_inst', '1'); } catch (e) {} return; }
   if (!ios && !and) return;   // PC 는 안내 없음
   var inApp = /KAKAOTALK|NAVER|DaumApps|BAND|Instagram|FBAN|FBAV|Line\/|everytimeApp|; wv\)/i.test(ua) || (ios && !/Safari/.test(ua)) || (ios && /CriOS|FxiOS|EdgiOS|Whale/i.test(ua));
-  var url = (function () { try { var U = new URL(location.href), t = localStorage.getItem('jj_ktok') || localStorage.getItem('jj_k') || ''; if (/^[0-9a-f]{32}$/.test(t) && !U.searchParams.get('k')) U.searchParams.set('k', t); if (!U.searchParams.get('s')) { var s0 = localStorage.getItem('jj_s') || ''; if (s0) U.searchParams.set('s', s0); } return U.toString(); } catch (e) { return location.href; } })(), once = function (k) { try { if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1'); } catch (e) {} return true; };
+  var url = (function () { try { var U = new URL(location.href), t = localStorage.getItem('jj_ktok') || localStorage.getItem('jj_k') || ''; if (/^[0-9a-f]{32}$/.test(t) && !U.searchParams.get('k')) U.searchParams.set('k', t); var s0 = window.JJ_S || localStorage.getItem('jj_s') || ''; if (s0) U.searchParams.set('s', s0); return U.toString(); } catch (e) { return location.href; } })(), once = function (k) { try { if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1'); } catch (e) {} return true; };
   var toChrome = function () { var U = new URL(url); location.href = 'intent://' + U.host + U.pathname + U.search + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(url) + ';end'; };
   var toSafari = function () { location.href = 'x-safari-' + url; };
   if (inApp && !/KAKAOTALK/i.test(ua) && once('jj_out')) { if (and) toChrome(); else toSafari(); }   // 카톡은 맨 위에서 따로 넘김 · 로그인 번호(k)도 같이 넘겨 다시 등록 안 함
